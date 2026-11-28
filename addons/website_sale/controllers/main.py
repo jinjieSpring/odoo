@@ -16,6 +16,7 @@ from odoo.http import request, route
 from odoo.tools import SQL, clean_context, float_round, groupby, lazy, str2bool
 from odoo.tools.json import scriptsafe as json_scriptsafe
 from odoo.tools.translate import LazyTranslate, _
+from odoo.tools.urls import urljoin as url_join
 
 from odoo.addons.payment import utils as payment_utils
 from odoo.addons.payment.controllers import portal as payment_portal
@@ -887,13 +888,13 @@ class WebsiteSale(payment_portal.PaymentPortal):
                     '@type': 'ListItem',
                     'position': 1,
                     'name': 'All Products',
-                    'item': f'{base_url}{self._get_shop_path()}',
+                    'item': url_join(base_url, request.env['ir.http']._url_for(self._get_shop_path())),
                 },
                 {
                     '@type': 'ListItem',
                     'position': 2,
                     'name': category.name,
-                    'item': f'{base_url}{self._get_shop_path(category)}',
+                    'item': url_join(base_url, request.env['ir.http']._url_for(self._get_shop_path(category))),
                 },
                 {
                     '@type': 'ListItem',
@@ -1893,11 +1894,8 @@ class WebsiteSale(payment_portal.PaymentPortal):
         """ Transforms a list of order lines into a dict for google analytics """
         ret = []
         for line in order_lines.filtered(lambda line: not line.is_delivery):
-            product = line.product_id
             ret.append({
-                'item_id': product.default_code or product.id,
-                'item_name': product.name or '-',
-                'item_category': product.categ_id.name or '-',
+                **line.product_id._get_google_analytics_item(),
                 'price': line.price_unit,
                 'quantity': line.product_uom_qty,
             })
