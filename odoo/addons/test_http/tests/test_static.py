@@ -433,7 +433,7 @@ class TestHttpStatic(TestHttpStaticCommon):
             res = self.url_open(f'/web/image/test_http.stargate/{earth.id}/{field}')
             res.raise_for_status()
             self.assertEqual(res.headers['Content-Type'], 'application/octet-stream')  # Shouldn't be text/html
-            self.assertEqual(res.headers['Content-Security-Policy'], "default-src 'none'")
+            self.assertEqual(res.headers['Content-Security-Policy'], "default-src 'none'; form-action 'none'")
 
     def test_static23_remove_cache_control_wkhmtltopdf(self):
         session = self.authenticate(None, None)
@@ -484,6 +484,9 @@ class TestHttpStatic(TestHttpStaticCommon):
             assert_headers={},
             assert_content=b'non base64 value',
         )
+
+    def test_static25_users_cant_force_mimetype(self):
+        self.assertDownloadGizeh('/web/image/test_http.gizeh_png?mimetype=image/jpeg')
 
 
 @tagged('post_install', '-at_install')

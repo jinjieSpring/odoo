@@ -2006,6 +2006,18 @@ class TestAccrualAllocations(TestHrHolidaysCommon):
             allocation._update_accrual()
         self.assertEqual(allocation.number_of_days, 5, "Should accrue 5 days, after level transfer 10 are cut to 5")
 
+        # On 2023-08-09 04:00:00 UTC, LA (UTC-7) is still on 2023-08-08.
+        # Accrual should not process early, and days must not be deducted.
+        accrual_plan.level_ids[1].cap_accrued_time = False
+        self.employee_emp.tz = 'America/Los_Angeles'
+        with freeze_time("2023-08-09 04:00:00"):
+            allocation._update_accrual()
+        self.assertEqual(allocation.number_of_days, 5, "Should not add or deduct days when local date has not reached nextcall.")
+
+        with freeze_time("2023-08-09 16:00:00"):
+            allocation._update_accrual()
+        self.assertEqual(allocation.number_of_days, 7, "Should accrue 2 days once local date reaches nextcall, without double accrual.")
+
     def test_accrual_carryover_at_allocation(self):
         accrual_plan = self.env['hr.leave.accrual.plan'].with_context(tracking_disable=True).create({
             'name': 'Accrual Plan For Test',
@@ -4930,6 +4942,38 @@ class TestAccrualAllocations(TestHrHolidaysCommon):
             allocation.action_refuse()
             self.env['hr.leave']._cancel_invalid_leaves()
             self.assertEqual(leave.state, 'cancel')
+
+        # A negative allocation must not make the cron cancel a time off covered by the other allocations
+        with freeze_time("2024-09-02"):
+            self.env['hr.leave.allocation'].create([{
+                'employee_id': self.employee_emp.id,
+                'holiday_status_id': leave_type.id,
+                'allocation_type': 'accrual',
+                'accrual_plan_id': accrual_plan.id,
+                'date_from': '2024-01-01',
+                'date_to': '2024-06-30',
+                'number_of_days': -3,
+            }, {
+                'employee_id': self.employee_emp.id,
+                'holiday_status_id': leave_type.id,
+                'allocation_type': 'accrual',
+                'accrual_plan_id': accrual_plan.id,
+                'date_from': '2024-01-01',
+                'number_of_days': 5,
+            }])
+            leaves = self.env['hr.leave'].create([{
+                'employee_id': self.employee_emp.id,
+                'holiday_status_id': leave_type.id,
+                'request_date_from': '2024-03-11',
+                'request_date_to': '2024-03-11',
+            }, {
+                'employee_id': self.employee_emp.id,
+                'holiday_status_id': leave_type.id,
+                'request_date_from': '2024-09-09',
+                'request_date_to': '2024-09-09',
+            }])
+            self.env['hr.leave']._cancel_invalid_leaves()
+            self.assertEqual(leaves[1].state, 'validate')
 
     def test_timeoff_allocation_with_unused_accrual_lost(self):
         """

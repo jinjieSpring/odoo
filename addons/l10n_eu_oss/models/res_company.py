@@ -88,10 +88,14 @@ class ResCompany(models.Model):
                         ('sequence', '>', eu_b2b_fp.sequence),
                     ])
                 else:
-                    oss_fp_sequence = self.env['account.fiscal.position'].search([
+                    # No EU fiscal position to position against: the OSS one must be evaluated
+                    # before the catch-all fiscal positions, so it goes below the current minimum.
+                    # Read the minimum in ascending order: a NULL sequence sorts first in descending
+                    # order, which used to give the OSS fiscal position the sequence 1 by accident.
+                    oss_fp_sequence = (self.env['account.fiscal.position'].search([
                         ('company_id', '=', company.id)],
-                        limit=1, order='sequence desc',
-                    ).sequence + 1
+                        limit=1, order='sequence asc',
+                    ).sequence or 0) - 1
                     to_bump = []
             for fp in to_bump:
                 fp.sequence += offset
@@ -201,8 +205,8 @@ class ResCompany(models.Model):
             and (oss_account_if_exists :=
                 self.env['account.account'].with_company(self).search([
                     ('company_ids', '=', self.id),
-                    ('code', '=', EU_ACCOUNT_MAP[self.chart_template])
-                ])
+                    ('code', '=like', EU_ACCOUNT_MAP[self.chart_template])
+                ], limit=1, order='code asc')
             )
         ):
             oss_account = oss_account_if_exists
